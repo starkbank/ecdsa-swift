@@ -4,8 +4,9 @@ import Foundation
 
 public class Ecdsa {
 
-    public static func sign(message: String, privateKey: PrivateKey, hashfunc: Hash = Sha256()) -> Signature {
+    public static func sign(message: String, privateKey: PrivateKey, hashfunc: Hash? = nil) -> Signature {
         let curve = privateKey.curve
+        let hashfunc = hashfunc ?? _defaultHash(curve)
         let byteMessage = hashfunc.digest(message)
         let numberMessage = BinaryAscii.numberFromByteString(byteMessage, bitLength: curve.nBitLength)
 
@@ -29,8 +30,9 @@ public class Ecdsa {
         return Signature(r, s, recoveryId: recoveryId)
     }
 
-    public static func verify(message: String, signature: Signature, publicKey: PublicKey, hashfunc: Hash = Sha256()) -> Bool {
+    public static func verify(message: String, signature: Signature, publicKey: PublicKey, hashfunc: Hash? = nil) -> Bool {
         let curve = publicKey.curve
+        let hashfunc = hashfunc ?? _defaultHash(curve)
         let byteMessage = hashfunc.digest(message)
         let numberMessage = BinaryAscii.numberFromByteString(byteMessage, bitLength: curve.nBitLength)
         let r = signature.r
@@ -69,4 +71,16 @@ public class Ecdsa {
         }
         return parity
     }
+}
+
+
+private let _secp384r1Oid = [1, 3, 132, 0, 34]
+
+/// Keyed on the OID by value, so a caller-built curve with these constants
+/// also gets SHA-384, and a curve with an empty OID falls back to SHA-256.
+private func _defaultHash(_ curve: CurveFp) -> Hash {
+    if curve.oid == _secp384r1Oid {
+        return Sha384()
+    }
+    return Sha256()
 }
