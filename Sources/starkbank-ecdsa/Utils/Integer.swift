@@ -65,9 +65,8 @@ class RandomInteger {
 }
 
 
-/// Iterator that yields k values per hedged RFC 6979 §3.6
-public class Rfc6979Iterator: IteratorProtocol {
-    public typealias Element = BigInt
+/// Yields k values per hedged RFC 6979 §3.6. The sequence never ends, so next() is not optional.
+public class Rfc6979Iterator {
 
     private var V: Data
     private var K: Data
@@ -110,7 +109,7 @@ public class Rfc6979Iterator: IteratorProtocol {
         self.initialized = true
     }
 
-    public func next() -> BigInt? {
+    public func next() -> BigInt {
         while true {
             var T = Data()
             while T.count * 8 < orderBitLen {

@@ -36,4 +36,24 @@ class RandomTests: XCTestCase {
         }
         XCTAssertGreaterThan(highestBitWidth, 248)
     }
+
+    func testNonceIteratorNeverRunsOut() {
+        for curve in [secp256k1, prime256v1] {
+            let hashBytes = Sha256().digest("nonce")
+            let nonces = RandomInteger.rfc6979(hashBytes, curve.N - 1, curve, Sha256())
+            var seen = Set<BigInt>()
+            for _ in 0..<64 {
+                let k = nonces.next()
+                XCTAssertTrue(k >= 1 && k <= curve.N - 1)
+                XCTAssertTrue(seen.insert(k).inserted)
+            }
+        }
+    }
+
+    func testNonceIteratorIsHedged() {
+        let hashBytes = Sha256().digest("nonce")
+        let first = RandomInteger.rfc6979(hashBytes, BigInt(1), secp256k1, Sha256()).next()
+        let second = RandomInteger.rfc6979(hashBytes, BigInt(1), secp256k1, Sha256()).next()
+        XCTAssertNotEqual(first, second)
+    }
 }
