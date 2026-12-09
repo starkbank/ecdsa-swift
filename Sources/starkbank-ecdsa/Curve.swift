@@ -34,9 +34,6 @@ public class CurveFp {
     /// GLV endomorphism parameters (only for curves that support one,
     /// e.g. secp256k1). nil means no endomorphism; fall back to Shamir+JSF.
     public let glvParams: GLVParams?
-    /// Lazily-initialized precomputed powers-of-two multiples of G in affine
-    /// form for the width-2 NAF fixed-base multiplication path.
-    internal lazy var generatorTable: [Point] = Math.computeGeneratorTable(curve: self)
 
     public init(name: String, A: BigInt, B: BigInt, P: BigInt, N: BigInt, Gx: BigInt, Gy: BigInt, oid: [Int], nistName: String? = nil, glvParams: GLVParams? = nil) {
         self.A = A

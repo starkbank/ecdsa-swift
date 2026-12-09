@@ -11,7 +11,7 @@ starkbank-ecdsa includes the following security features:
 - **Hedged RFC 6979 nonces**: RFC 6979 nonce derivation with fresh random input (§3.6), so a weak random generator cannot cause the nonce reuse that leaks private keys, and the same message signed twice gives different signatures
 - **Low-S signature normalization**: Prevents signature malleability (BIP-62)
 - **Public key on-curve validation**: Blocks invalid-curve attacks during verification
-- **Montgomery ladder scalar multiplication**: Constant-operation point multiplication to mitigate timing side channels
+- **Fixed-length Montgomery ladder for secret scalars**: nonces and private keys are padded to the same bit length before multiplication, so every signature and key derivation runs the same number of ladder steps, each with one add and one double (mitigates timing leaks such as Minerva, CVE-2019-15809)
 - **Hash truncation**: Correctly handles hash functions larger than the curve order (e.g. SHA-512 with secp256k1)
 
 ### Curves
@@ -24,9 +24,9 @@ We ran a test on Swift 6.3 on a MAC Pro (release build). The library was run 100
 
 | Library            | sign          | verify  |
 | ------------------ |:-------------:| -------:|
-| starkbank-ecdsa    |     1.7ms     |  4.2ms  |
+| starkbank-ecdsa    |     6.5ms     |  3.3ms  |
 
-Performance is driven by Jacobian coordinates, a Montgomery ladder for variable-base scalar multiplication, a precomputed affine table of powers-of-two multiples of the generator (`[G, 2G, 4G, ..., 2^n*G]`) combined with a width-2 NAF of the scalar to eliminate doublings during signing, a mixed affine+Jacobian addition fast path, curve-specific shortcuts in point doubling (A=0 for secp256k1, A=-3 for prime256v1), the secp256k1 GLV endomorphism to split 256-bit scalars into two ~128-bit halves for a 4-scalar simultaneous multi-exponentiation during verification, Shamir's trick with Joint Sparse Form as the fallback path for curves without an efficient endomorphism, and the extended Euclidean algorithm for modular inversion.
+Performance is driven by Jacobian coordinates, a mixed affine+Jacobian addition fast path, curve-specific shortcuts in point doubling (A=0 for secp256k1, A=-3 for prime256v1), the secp256k1 GLV endomorphism to split 256-bit scalars into two ~128-bit halves for a 4-scalar simultaneous multi-exponentiation during verification, Shamir's trick with Joint Sparse Form as the fallback path for curves without an efficient endomorphism, and the extended Euclidean algorithm for modular inversion.
 
 ### Sample Code
 

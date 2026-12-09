@@ -71,77 +71,6 @@ class Math {
         )
     }
 
-    /// Fast scalar multiplication n*G using a precomputed affine table of
-    /// powers-of-two multiples of G and the width-2 NAF of n. Every non-zero
-    /// NAF digit triggers one mixed add and zero doublings, trading the ~256
-    /// doublings of a windowed method for ~86 adds on average -- a large net
-    /// reduction in field multiplications for 256-bit scalars.
-    ///
-    /// - Parameter curve: Elliptic curve with generator G
-    /// - Parameter n: Scalar multiplier
-    /// - Returns: Point n*G
-    static func multiplyGenerator(curve: CurveFp, n: BigInt) -> Point {
-        var n = n
-        if n < 0 || n >= curve.N {
-            n = n.modulus(curve.N)
-        }
-        if n == 0 {
-            return Point(BigInt(0), BigInt(0), BigInt(0))
-        }
-
-        let table = curve.generatorTable
-        let A = curve.A
-        let P = curve.P
-
-        var r = Point(BigInt(0), BigInt(0), BigInt(1))
-        var i = 0
-        var k = n
-        while k > 0 {
-            if (k & 1) != 0 {
-                let digit = BigInt(2) - (k & 3)  // -1 or +1
-                k -= digit
-                let g = table[i]
-                if digit == 1 {
-                    r = _jacobianAdd(r, g, A, P)
-                } else {
-                    r = _jacobianAdd(r, Point(g.x, P - g.y, BigInt(1)), A, P)
-                }
-            }
-            k >>= 1
-            i += 1
-        }
-        return _fromJacobian(r, P)
-    }
-
-    /// Build [G, 2G, 4G, ..., 2^nBitLength * G] in affine (z=1) form, so each
-    /// add in multiplyGenerator hits the mixed-add fast path.
-    static func computeGeneratorTable(curve: CurveFp) -> [Point] {
-        let A = curve.A
-        let P = curve.P
-        var current = Point(curve.G.x, curve.G.y, BigInt(1))
-        var table = [Point]()
-        table.reserveCapacity(curve.nBitLength + 1)
-        table.append(current)
-        // NAF of an nBitLength-bit scalar can be up to nBitLength+1 digits.
-        for _ in 0..<curve.nBitLength {
-            let doubled = _jacobianDouble(current, A, P)
-            if doubled.y == 0 {
-                current = doubled
-            } else {
-                let zInv = inv(doubled.z, P)
-                let zInv2 = (zInv * zInv).modulus(P)
-                let zInv3 = (zInv2 * zInv).modulus(P)
-                current = Point(
-                    (doubled.x * zInv2).modulus(P),
-                    (doubled.y * zInv3).modulus(P),
-                    BigInt(1)
-                )
-            }
-            table.append(current)
-        }
-        return table
-    }
-
     /// Fast way to add two points in elliptic curves
     ///
     /// - Parameter p: First Point you want to add
@@ -388,38 +317,40 @@ class Math {
         return Point(nx, ny, nz)
     }
 
-    /// Multiply point and scalar in elliptic curves using Montgomery ladder
-    /// for constant-time execution.
+    /// Multiply point and scalar with a fixed-length Montgomery ladder. Secret
+    /// scalars (nonces, private keys) go through here, so the step count and the
+    /// work per step must not depend on the scalar: the ladder runs on the padded
+    /// scalar from _ladderScalar, whose top bit always sits at N.bitLength, and
+    /// does one add and one double per bit (Minerva, CVE-2019-15809).
     static func _jacobianMultiply(_ p: Point, _ n: BigInt, _ N: BigInt, _ A: BigInt, _ P: BigInt) -> Point {
-        if p.y == 0 || n == 0 {
+        if p.y == 0 || n.modulus(N) == 0 {
             return Point(BigInt(0), BigInt(0), BigInt(1))
         }
+        let k = _ladderScalar(n, N)
 
-        var n = n
-        if n < 0 || n >= N {
-            n = n.modulus(N)
-        }
-
-        if n == 0 {
-            return Point(BigInt(0), BigInt(0), BigInt(1))
-        }
-
-        // Montgomery ladder: always performs one add and one double per bit
-        var r0 = Point(BigInt(0), BigInt(0), BigInt(1))
-        var r1 = Point(p.x, p.y, p.z)
-
-        let bitLen = n.bitLength
-        for i in stride(from: bitLen - 1, through: 0, by: -1) {
-            if (n >> i) & 1 == 0 {
+        // The top bit is always set, so the ladder starts at (p, 2p).
+        var r0 = Point(p.x, p.y, p.z)
+        var r1 = _jacobianDouble(p, A, P)
+        for i in stride(from: N.bitLength - 1, through: 0, by: -1) {
+            if (k >> i) & 1 == 0 {
                 r1 = _jacobianAdd(r0, r1, A, P)
                 r0 = _jacobianDouble(r0, A, P)
-            } else {
-                r0 = _jacobianAdd(r0, r1, A, P)
-                r1 = _jacobianDouble(r1, A, P)
+                continue
             }
+            r0 = _jacobianAdd(r0, r1, A, P)
+            r1 = _jacobianDouble(r1, A, P)
         }
-
         return r0
+    }
+
+    /// n mod N plus N, plus another N if the sum is still short: same point,
+    /// but always exactly N.bitLength + 1 bits, whatever the size of n.
+    static func _ladderScalar(_ n: BigInt, _ N: BigInt) -> BigInt {
+        let k = n.modulus(N) + N
+        if k.bitLength > N.bitLength {
+            return k
+        }
+        return k + N
     }
 
     /// Compute n1*p1 + n2*p2 using Shamir's trick with Joint Sparse Form

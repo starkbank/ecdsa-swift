@@ -15,7 +15,7 @@ public class Ecdsa {
         let kIterator = RandomInteger.rfc6979(byteMessage, privateKey.secret, curve, hashfunc)
         while r == 0 || s == 0 {
             let randNum = kIterator.next()
-            randSignPoint = Math.multiplyGenerator(curve: curve, n: randNum)
+            randSignPoint = Math.multiply(curve.G, randNum, curve.N, curve.A, curve.P)
             r = randSignPoint!.x.modulus(curve.N)
             s = ((numberMessage + r * privateKey.secret) * Math.inv(randNum, curve.N)).modulus(curve.N)
         }
