@@ -13,6 +13,15 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 
 
 ## [Unreleased]
+### Changed
+- **BREAKING** (release as 3.0.0): `Hash.digest(_:)` takes and returns `Data` instead of `NSData`, and `Hash` conformances must provide `digestLength`
+- **BREAKING**: `getCurveByOid(_:)` renamed to `getByOid(_:)`
+- **BREAKING**: `Signature.toString()` and `Signature.fromString(string:)` removed; use `toDer()`/`fromDer(_:)` or `toBase64()`/`fromBase64(_:)`
+- `Ecdsa.sign` returns low-S signatures built from hedged RFC 6979 nonces, so signing the same message twice gives different signatures
+### Added
+- `Sha512` hash, compressed public keys, `Signature.recoveryId` with optional recovery byte in DER and base64, `p256` alias and `curveAdd(_:)` for custom curves
+### Security
+- public key on-curve validation during verification and hash truncation for digests longer than the curve order
 
 ## [2.0.1] - 2026-11-11
 ### Fixed

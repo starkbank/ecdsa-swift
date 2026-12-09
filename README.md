@@ -175,6 +175,32 @@ let signature = try Signature.fromDer(signatureDerData)
 print(signature.toBase64())
 ```
 
+### Migrating from 2.x to 3.0.0
+
+3.0.0 breaks source compatibility in three places:
+
+- `Hash` now works with `Data`: `digest(_:)` takes and returns `Data` instead of `NSData`, and a conformance must also expose `digestLength` (the digest size in bytes). Code that read the returned `NSData` can use the `Data` directly; a custom conformance changes like this:
+
+```swift
+// 2.x
+class MyHash: Hash {
+    func digest(_ string: String) -> NSData { ... }
+    func digest(_ data: NSData) -> NSData { ... }
+}
+
+// 3.0.0
+class MyHash: Hash {
+    var digestLength: Int { return 32 }
+    func digest(_ string: String) -> Data { ... }
+    func digest(_ data: Data) -> Data { ... }
+}
+```
+
+- `getCurveByOid(_:)` is now `getByOid(_:)`.
+- `Signature.toString()` and `Signature.fromString(string:)` are gone; use `toDer()`/`fromDer(_:)` or `toBase64()`/`fromBase64(_:)`.
+
+Signatures also change, without code changes on your side: `Ecdsa.sign` always returns low-S signatures (`s <= N/2`) built from hedged RFC 6979 nonces, so signing the same message twice gives two different, equally valid signatures. Any standard ECDSA verifier accepts them. Do not compare signatures byte by byte; verify them.
+
 ### Run unit tests
 
 ```
