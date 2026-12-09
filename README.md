@@ -16,7 +16,15 @@ starkbank-ecdsa includes the following security features:
 
 ### Curves
 
-We currently support `secp256k1` and `prime256v1` (P-256), but you can add more curves to the project. Just use the `curveAdd()` function.
+We currently support the following curves, each with its default hash (used when `hashfunc` is omitted):
+
+| Curve                       | Default hash |
+| --------------------------- |:------------:|
+| `secp256k1` (default)       | SHA-256      |
+| `prime256v1` (P-256)        | SHA-256      |
+| `secp384r1` (P-384)         | SHA-384      |
+
+An explicit `hashfunc` (`Sha256()`, `Sha384()` or `Sha512()`) always wins. You can add more curves to the project. Just use the `curveAdd()` function.
 
 ### Speed
 
@@ -26,7 +34,7 @@ We ran a test on Swift 6.3 on a MAC Pro (release build). The library was run 100
 | ------------------ |:-------------:| -------:|
 | starkbank-ecdsa    |     6.5ms     |  3.3ms  |
 
-Performance is driven by Jacobian coordinates, a mixed affine+Jacobian addition fast path, curve-specific shortcuts in point doubling (A=0 for secp256k1, A=-3 for prime256v1), the secp256k1 GLV endomorphism to split 256-bit scalars into two ~128-bit halves for a 4-scalar simultaneous multi-exponentiation during verification, Shamir's trick with Joint Sparse Form as the fallback path for curves without an efficient endomorphism, and the extended Euclidean algorithm for modular inversion.
+Performance is driven by Jacobian coordinates, a mixed affine+Jacobian addition fast path, curve-specific shortcuts in point doubling (A=0 for secp256k1, A=-3 for prime256v1 and secp384r1), the secp256k1 GLV endomorphism to split 256-bit scalars into two ~128-bit halves for a 4-scalar simultaneous multi-exponentiation during verification, Shamir's trick with Joint Sparse Form as the fallback path for curves without an efficient endomorphism, and the extended Euclidean algorithm for modular inversion.
 
 ### Sample Code
 
@@ -35,17 +43,9 @@ How to sign a json message for [Stark Bank]:
 ```swift
 import starkbank_ecdsa
 
-// Generate privateKey from PEM string
-let privateKey = try PrivateKey.fromPem("""
-    -----BEGIN EC PARAMETERS-----
-    BgUrgQQACg==
-    -----END EC PARAMETERS-----
-    -----BEGIN EC PRIVATE KEY-----
-    MHQCAQEEIODvZuS34wFbt0X53+P5EnSj6tMjfVK01dD1dgDH02RzoAcGBSuBBAAK
-    oUQDQgAE/nvHu/SQQaos9TUljQsUuKI15Zr5SabPrbwtbfT/408rkVVzq8vAisbB
-    RmpeRREXj5aog/Mq8RrdYy75W9q/Ig==
-    -----END EC PRIVATE KEY-----
-""")
+// Read the private key you registered with Stark Bank from its PEM file
+let privateKeyPem = try String(contentsOfFile: "privateKey.pem", encoding: .utf8)
+let privateKey = try PrivateKey.fromPem(privateKeyPem)
 
 // Create message
 let message = "My test message"

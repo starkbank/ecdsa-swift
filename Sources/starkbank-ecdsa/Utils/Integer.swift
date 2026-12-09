@@ -128,13 +128,16 @@ public class Rfc6979Iterator {
         }
     }
 
-    private static func hmacSha(key: Data, data: Data, hashfunc: Hash) -> Data {
+    static func hmacSha(key: Data, data: Data, hashfunc: Hash) -> Data {
         // Determine the algorithm based on hashfunc type
         let algorithm: CCHmacAlgorithm
         let digestLength: Int
         if hashfunc is Sha512 {
             algorithm = CCHmacAlgorithm(kCCHmacAlgSHA512)
             digestLength = Int(CC_SHA512_DIGEST_LENGTH)
+        } else if hashfunc is Sha384 {
+            algorithm = CCHmacAlgorithm(kCCHmacAlgSHA384)
+            digestLength = Int(CC_SHA384_DIGEST_LENGTH)
         } else {
             algorithm = CCHmacAlgorithm(kCCHmacAlgSHA256)
             digestLength = Int(CC_SHA256_DIGEST_LENGTH)
