@@ -43,17 +43,9 @@ How to sign a json message for [Stark Bank]:
 ```swift
 import starkbank_ecdsa
 
-// Generate privateKey from PEM string
-let privateKey = try PrivateKey.fromPem("""
-    -----BEGIN EC PARAMETERS-----
-    BgUrgQQACg==
-    -----END EC PARAMETERS-----
-    -----BEGIN EC PRIVATE KEY-----
-    MHQCAQEEIODvZuS34wFbt0X53+P5EnSj6tMjfVK01dD1dgDH02RzoAcGBSuBBAAK
-    oUQDQgAE/nvHu/SQQaos9TUljQsUuKI15Zr5SabPrbwtbfT/408rkVVzq8vAisbB
-    RmpeRREXj5aog/Mq8RrdYy75W9q/Ig==
-    -----END EC PRIVATE KEY-----
-""")
+// Read the private key you registered with Stark Bank from its PEM file
+let privateKeyPem = try String(contentsOfFile: "privateKey.pem", encoding: .utf8)
+let privateKey = try PrivateKey.fromPem(privateKeyPem)
 
 // Create message
 let message = "My test message"
