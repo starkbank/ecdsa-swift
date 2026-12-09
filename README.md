@@ -11,7 +11,7 @@ starkbank-ecdsa includes the following security features:
 - **Hedged RFC 6979 nonces**: RFC 6979 nonce derivation with fresh random input (§3.6), so a weak random generator cannot cause the nonce reuse that leaks private keys, and the same message signed twice gives different signatures
 - **Low-S signature normalization**: Prevents signature malleability (BIP-62)
 - **Public key on-curve validation**: Blocks invalid-curve attacks during verification
-- **Fixed-length Montgomery ladder for secret scalars**: nonces and private keys are padded to the same bit length before multiplication, so every signature and key derivation runs the same number of ladder steps, each with one add and one double (mitigates timing leaks such as Minerva, CVE-2019-15809)
+- **Fixed-length Montgomery ladder for secret scalars**: nonces and private keys are padded to the same bit length before multiplication, so every signature and key derivation runs the same number of ladder steps, each with one add and one double (mitigates timing leaks such as Minerva, CVE-2019-15809). BigInt arithmetic and the nonce inversion are not constant-time, so this removes the scalar-length leak, not every timing difference
 - **Hash truncation**: Correctly handles hash functions larger than the curve order (e.g. SHA-512 with secp256k1)
 
 ### Curves
