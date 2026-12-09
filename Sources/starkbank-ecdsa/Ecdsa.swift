@@ -19,11 +19,8 @@ public class Ecdsa {
             r = randSignPoint!.x.modulus(curve.N)
             s = ((numberMessage + r * privateKey.secret) * Math.inv(randNum, curve.N)).modulus(curve.N)
         }
-        var recoveryId = randSignPoint!.y % 2 == 0 ? 0 : 1
-        if randSignPoint!.y > curve.N {
-            recoveryId += 2
-        }
-        // Low-S normalization
+        var recoveryId = Ecdsa.recoveryId(point: randSignPoint!, curve: curve)
+        // Low-S normalization: (r, N - s) is the signature of -R, whose y has the other parity
         if s > curve.N / 2 {
             s = curve.N - s
             recoveryId ^= 1
@@ -61,5 +58,15 @@ public class Ecdsa {
             return false
         }
         return v.x.modulus(curve.N) == r
+    }
+
+    /// Recovery id of the nonce point R: bit 0 is the parity of R.y, bit 1 is set when
+    /// R.x >= N, i.e. when r = R.x mod N lost the information needed to rebuild R.x.
+    static func recoveryId(point: Point, curve: CurveFp) -> Int {
+        let parity = point.y % 2 == 0 ? 0 : 1
+        if point.x >= curve.N {
+            return parity + 2
+        }
+        return parity
     }
 }

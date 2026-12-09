@@ -8,7 +8,7 @@ This is a pure Swift implementation of the Elliptic Curve Digital Signature Algo
 
 starkbank-ecdsa includes the following security features:
 
-- **RFC 6979 deterministic nonces**: Eliminates the catastrophic risk of nonce reuse that leaks private keys
+- **Hedged RFC 6979 nonces**: RFC 6979 nonce derivation with fresh random input (§3.6), so a weak random generator cannot cause the nonce reuse that leaks private keys, and the same message signed twice gives different signatures
 - **Low-S signature normalization**: Prevents signature malleability (BIP-62)
 - **Public key on-curve validation**: Blocks invalid-curve attacks during verification
 - **Montgomery ladder scalar multiplication**: Constant-operation point multiplication to mitigate timing side channels
