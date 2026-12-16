@@ -53,7 +53,7 @@ class ScalarMultiplicationTests: XCTestCase {
     }
 
     func testUnreducedScalarsGiveTheSamePoint() {
-        for curve in [secp256k1, prime256v1] {
+        for curve in [secp256k1, prime256v1, secp384r1] {
             let k = hex(secp256k1Multiples[5].0)
             let expected = Math.multiply(curve.G, k, curve.N, curve.A, curve.P)
             for scalar in [k + curve.N, k + 2 * curve.N, k - curve.N] {

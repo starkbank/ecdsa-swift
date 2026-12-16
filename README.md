@@ -24,7 +24,7 @@ We currently support the following curves, each with its default hash (used when
 | `prime256v1` (P-256)        | SHA-256      |
 | `secp384r1` (P-384)         | SHA-384      |
 
-An explicit `hashfunc` (`Sha256()`, `Sha384()` or `Sha512()`) always wins. You can add more curves to the project. Just use the `curveAdd()` function.
+An explicit `hashfunc` (`Sha256()`, `Sha384()` or `Sha512()`) always wins. You can add more prime-order curves (cofactor 1) to the project. Just use the `curveAdd()` function.
 
 ### Speed
 

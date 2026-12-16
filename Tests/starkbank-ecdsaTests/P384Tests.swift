@@ -141,6 +141,24 @@ class P384Tests: XCTestCase {
         XCTAssertFalse(Ecdsa.verify(message: "test", signature: Signature(testR, testS + 1), publicKey: publicKey, hashfunc: Sha384()))
     }
 
+    // S8b: RFC 6979 A.2.6, message "sample": k is pinned by dropping the hedging entropy.
+    func testRfc6979A26PinnedNonce() {
+        let cases: [(Hash, String)] = [
+            (Sha384(), "94ED910D1A099DAD3254E9242AE85ABDE4BA15168EAF0CA87A555FD56D10FBCA2907E3E83BA95368623B8C4686915CF9"),
+            (Sha512(), "92FC3C7183A883E24216D1141F1A8976C5B0DD797DFA597E3D7B32198BD35331A4E966532593A52980D0E3AAA5E10EC3"),
+        ]
+        for (hash, expected) in cases {
+            let k = Rfc6979Iterator(
+                hashBytes: hash.digest("sample"),
+                secret: rfcX,
+                curve: secp384r1,
+                hashfunc: hash,
+                extraEntropy: Data()
+            ).next()
+            XCTAssertEqual(k, BigInt(expected, radix: 16)!)
+        }
+    }
+
     // S9
     func testCompressedKey() throws {
         let publicKey = try PublicKey.fromPem(p384PublicKeyPem)
@@ -247,7 +265,7 @@ class P384Tests: XCTestCase {
             (Sha512(), "87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854"),
         ]
         for (hash, expected) in cases {
-            let mac = Rfc6979Iterator.hmacSha(key: key, data: data, hashfunc: hash)
+            let mac = hash.hmac(key: key, message: data)
             XCTAssertEqual(BinaryAscii.hexFromData(mac), expected)
         }
     }
