@@ -5,12 +5,16 @@ import Foundation
 class Math {
 
     /// Tonelli-Shanks algorithm for modular square root. Works for all odd primes.
-    static func modularSquareRoot(_ value: BigInt, _ prime: BigInt) -> BigInt {
-        if value == 0 {
+    static func modularSquareRoot(_ value: BigInt, _ prime: BigInt) throws -> BigInt {
+        if value.modulus(prime) == 0 {
             return 0
         }
         if prime == 2 {
             return value % 2
+        }
+        // Without this check Tonelli-Shanks never terminates on a non-residue when prime = 1 (mod 4)
+        if value.power((prime - 1) / 2, modulus: prime) != 1 {
+            throw Error.pointError("Value has no square root modulo the prime")
         }
 
         // Factor out powers of 2: prime - 1 = Q * 2^S

@@ -10,9 +10,6 @@ let package = Package(
         .library(
             name: "starkbank-ecdsa",
             targets: ["starkbank-ecdsa"]),
-        .executable(
-            name: "benchmark",
-            targets: ["benchmark"]),
     ],
     dependencies: [
         // Dependencies declare other packages that this package depends on.
@@ -29,8 +26,9 @@ let package = Package(
             dependencies: [
                 "BigInt"
             ]),
+        // Dev-only executable (no product): `swift run -c release starkbank-ecdsa-benchmark`
         .target(
-            name: "benchmark",
+            name: "starkbank-ecdsa-benchmark",
             dependencies: ["starkbank-ecdsa"]),
         .testTarget(
             name: "starkbank-ecdsaTests",

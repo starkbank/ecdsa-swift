@@ -4,22 +4,21 @@ import BigInt
 
 class RecoveryIdTests: XCTestCase {
 
-    func testRecoveryIdRebuildsPublicKeySecp256k1() {
-        assertRecoveryIdRebuildsPublicKey(curve: secp256k1)
+    func testRecoveryIdRebuildsPublicKeySecp256k1() throws {
+        try assertRecoveryIdRebuildsPublicKey(curve: secp256k1)
     }
 
-    func testRecoveryIdRebuildsPublicKeyPrime256v1() {
-        assertRecoveryIdRebuildsPublicKey(curve: prime256v1)
+    func testRecoveryIdRebuildsPublicKeyPrime256v1() throws {
+        try assertRecoveryIdRebuildsPublicKey(curve: prime256v1)
     }
 
-    func testRecoveryIdFlagsNonceXAboveOrder() {
+    func testRecoveryIdFlagsNonceXAboveOrder() throws {
         let curve = prime256v1
         var x = curve.N
-        var y = curve.y(x: x, isEven: true)
-        while !curve.contains(p: Point(x, y)) {
+        while (try? curve.y(x: x, isEven: true)) == nil {
             x += 1
-            y = curve.y(x: x, isEven: true)
         }
+        let y = try curve.y(x: x, isEven: true)
         XCTAssertEqual(Ecdsa.recoveryId(point: Point(x, y), curve: curve), 2)
         XCTAssertEqual(Ecdsa.recoveryId(point: Point(x, curve.P - y), curve: curve), 3)
     }
@@ -30,7 +29,7 @@ class RecoveryIdTests: XCTestCase {
         XCTAssertEqual(Ecdsa.recoveryId(point: Point(curve.G.x, curve.P - curve.G.y), curve: curve), 1)
     }
 
-    private func assertRecoveryIdRebuildsPublicKey(curve: CurveFp) {
+    private func assertRecoveryIdRebuildsPublicKey(curve: CurveFp) throws {
         // About half the rounds take the low-S flip, so a wrong flip fails within a few rounds.
         for round in 0..<32 {
             let privateKey = PrivateKey(curve: curve)
@@ -40,19 +39,19 @@ class RecoveryIdTests: XCTestCase {
             let recoveryId = signature.recoveryId!
             XCTAssertTrue(signature.s <= curve.N / 2)
 
-            let recovered = recoverPublicKey(message: message, signature: signature, recoveryId: recoveryId, curve: curve)
+            let recovered = try recoverPublicKey(message: message, signature: signature, recoveryId: recoveryId, curve: curve)
             XCTAssertEqual(recovered.x, publicKey.point.x)
             XCTAssertEqual(recovered.y, publicKey.point.y)
 
-            let wrong = recoverPublicKey(message: message, signature: signature, recoveryId: recoveryId ^ 1, curve: curve)
+            let wrong = try recoverPublicKey(message: message, signature: signature, recoveryId: recoveryId ^ 1, curve: curve)
             XCTAssertFalse(wrong.x == publicKey.point.x && wrong.y == publicKey.point.y)
         }
     }
 
     /// Q = r^-1 * (s*R - e*G), with R rebuilt from r and the recovery id.
-    private func recoverPublicKey(message: String, signature: Signature, recoveryId: Int, curve: CurveFp) -> Point {
+    private func recoverPublicKey(message: String, signature: Signature, recoveryId: Int, curve: CurveFp) throws -> Point {
         let x = signature.r + BigInt(recoveryId >> 1) * curve.N
-        let y = curve.y(x: x, isEven: recoveryId & 1 == 0)
+        let y = try curve.y(x: x, isEven: recoveryId & 1 == 0)
         let e = BinaryAscii.numberFromByteString(Sha256().digest(message), bitLength: curve.nBitLength)
         let rInv = Math.inv(signature.r, curve.N)
         return Math.multiplyAndAdd(

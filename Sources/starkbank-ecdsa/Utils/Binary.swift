@@ -19,8 +19,14 @@ extension BigInt {
 
 class BinaryAscii {
 
-    static func intFromHex(_ hexadecimal: String) -> BigInt {
-        return BigInt(hexadecimal, radix: 16)!
+    static func intFromHex(_ hexadecimal: String) throws -> BigInt {
+        // BigInt(radix:) also accepts signs, which are never valid in the hex strings of this library
+        guard !hexadecimal.isEmpty,
+              hexadecimal.allSatisfy({ $0.isASCII && $0.isHexDigit }),
+              let number = BigInt(hexadecimal, radix: 16) else {
+            throw Error.parserError("Invalid hexadecimal string")
+        }
+        return number
     }
 
     static func hexFromInt(_ number: BigInt) -> String {
@@ -36,8 +42,11 @@ class BinaryAscii {
         return StringHelper.zfill(binary, hexadecimal.count * 4)
     }
 
-    static func dataFromBase64(_ base64String: String) -> Data {
-        return Data(base64Encoded: base64String)!
+    static func dataFromBase64(_ base64String: String) throws -> Data {
+        guard let data = Data(base64Encoded: base64String) else {
+            throw Error.parserError("Invalid base64 string")
+        }
+        return data
     }
 
     static func base64FromData(_ string: Data) -> String {
@@ -68,8 +77,7 @@ class BinaryAscii {
     /// Convert a byte string (Data) to a number, with optional hash truncation.
     /// If bitLength is provided and the hash is larger, right-shift to curve order bit length.
     static func numberFromByteString(_ data: Data, bitLength: Int? = nil) -> BigInt {
-        let hex = hexFromData(data)
-        var number = intFromHex(hex)
+        var number = BigInt(BigUInt(data))
         if let bitLength = bitLength {
             let hashBitLen = data.count * 8
             if hashBitLen > bitLength {

@@ -74,9 +74,9 @@ public class Rfc6979Iterator {
     private let orderByteLen: Int
     private let curveN: BigInt
     private let hashfunc: Hash
-    private var initialized: Bool
 
-    init(hashBytes: Data, secret: BigInt, curve: CurveFp, hashfunc: Hash) {
+    /// `extraEntropy` is injectable only for known-answer tests; nil draws fresh random bytes.
+    init(hashBytes: Data, secret: BigInt, curve: CurveFp, hashfunc: Hash, extraEntropy injectedEntropy: Data? = nil) {
         self.curveN = curve.N
         self.hashfunc = hashfunc
         self.orderBitLen = curve.nBitLength
@@ -91,29 +91,27 @@ public class Rfc6979Iterator {
 
         var extraEntropyBytes = [UInt8](repeating: 0, count: orderByteLen)
         let _ = SecRandomCopyBytes(kSecRandomDefault, orderByteLen, &extraEntropyBytes)
-        let extraEntropy = Data(extraEntropyBytes)
+        let extraEntropy = injectedEntropy ?? Data(extraEntropyBytes)
 
         let hLen = hashfunc.digestLength
         self.V = Data(repeating: 0x01, count: hLen)
         self.K = Data(repeating: 0x00, count: hLen)
 
         // K = HMAC_K(V || 0x00 || secret || hashOctets || extraEntropy)
-        self.K = Rfc6979Iterator.hmacSha(key: self.K, data: self.V + Data([0x00]) + secretBytes + hashOctets + extraEntropy, hashfunc: hashfunc)
+        self.K = hashfunc.hmac(key: self.K, message: self.V + Data([0x00]) + secretBytes + hashOctets + extraEntropy)
         // V = HMAC_K(V)
-        self.V = Rfc6979Iterator.hmacSha(key: self.K, data: self.V, hashfunc: hashfunc)
+        self.V = hashfunc.hmac(key: self.K, message: self.V)
         // K = HMAC_K(V || 0x01 || secret || hashOctets || extraEntropy)
-        self.K = Rfc6979Iterator.hmacSha(key: self.K, data: self.V + Data([0x01]) + secretBytes + hashOctets + extraEntropy, hashfunc: hashfunc)
+        self.K = hashfunc.hmac(key: self.K, message: self.V + Data([0x01]) + secretBytes + hashOctets + extraEntropy)
         // V = HMAC_K(V)
-        self.V = Rfc6979Iterator.hmacSha(key: self.K, data: self.V, hashfunc: hashfunc)
-
-        self.initialized = true
+        self.V = hashfunc.hmac(key: self.K, message: self.V)
     }
 
     public func next() -> BigInt {
         while true {
             var T = Data()
             while T.count * 8 < orderBitLen {
-                V = Rfc6979Iterator.hmacSha(key: K, data: V, hashfunc: hashfunc)
+                V = hashfunc.hmac(key: K, message: V)
                 T.append(V)
             }
 
@@ -123,34 +121,8 @@ public class Rfc6979Iterator {
                 return k
             }
 
-            K = Rfc6979Iterator.hmacSha(key: K, data: V + Data([0x00]), hashfunc: hashfunc)
-            V = Rfc6979Iterator.hmacSha(key: K, data: V, hashfunc: hashfunc)
+            K = hashfunc.hmac(key: K, message: V + Data([0x00]))
+            V = hashfunc.hmac(key: K, message: V)
         }
-    }
-
-    private static func hmacSha(key: Data, data: Data, hashfunc: Hash) -> Data {
-        // Determine the algorithm based on hashfunc type
-        let algorithm: CCHmacAlgorithm
-        let digestLength: Int
-        if hashfunc is Sha512 {
-            algorithm = CCHmacAlgorithm(kCCHmacAlgSHA512)
-            digestLength = Int(CC_SHA512_DIGEST_LENGTH)
-        } else {
-            algorithm = CCHmacAlgorithm(kCCHmacAlgSHA256)
-            digestLength = Int(CC_SHA256_DIGEST_LENGTH)
-        }
-
-        var result = [UInt8](repeating: 0, count: digestLength)
-        key.withUnsafeBytes { keyPtr in
-            data.withUnsafeBytes { dataPtr in
-                CCHmac(
-                    algorithm,
-                    keyPtr.baseAddress, key.count,
-                    dataPtr.baseAddress, data.count,
-                    &result
-                )
-            }
-        }
-        return Data(result)
     }
 }

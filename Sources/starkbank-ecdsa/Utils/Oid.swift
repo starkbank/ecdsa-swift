@@ -14,18 +14,18 @@ public class Oid {
     public static func oidFromHex(_ hexadecimal: String) -> [Int] {
         let firstByte = String(hexadecimal.prefix(2))
         var remainingBytes = String(hexadecimal.suffix(hexadecimal.count - 2))
-        let firstByteInt = BinaryAscii.intFromHex(firstByte)
-        var oid = [Int(firstByteInt / 40), Int(firstByteInt % 40)]
+        let firstByteInt = Int(firstByte, radix: 16) ?? 0
+        var oid = [firstByteInt / 40, firstByteInt % 40]
         var oidInt = 0
         while (remainingBytes.count > 0) {
             let byte = String(remainingBytes.prefix(2))
             remainingBytes = String(remainingBytes.suffix(remainingBytes.count - 2))
-            let byteInt = Int(BinaryAscii.intFromHex(byte))
+            let byteInt = Int(byte, radix: 16) ?? 0
             if (byteInt >= 128) {
-                oidInt = (128 * oidInt) + (byteInt - 128)
+                oidInt = (128 &* oidInt) &+ (byteInt - 128)
                 continue
             }
-            oidInt = (128 * oidInt) + byteInt
+            oidInt = (128 &* oidInt) &+ byteInt
             oid.append(oidInt)
             oidInt = 0
         }

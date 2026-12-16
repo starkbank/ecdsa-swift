@@ -361,44 +361,51 @@ class SerializationRoundTripTests: XCTestCase {
 
 class TonelliShanksTests: XCTestCase {
 
-    func testPrimeCongruent1Mod4() {
+    func testPrimeCongruent1Mod4() throws {
         // P = 17: 17 - 1 = 16 = 2^4, S = 4, exercises full Tonelli-Shanks
         let P = BigInt(17)
         for value in 1..<Int(P) {
             let v = BigInt(value)
             if v.power((P - 1) / 2, modulus: P) == 1 {
-                let root = Math.modularSquareRoot(v, P)
+                let root = try Math.modularSquareRoot(v, P)
                 XCTAssertEqual((root * root) % P, v)
             }
         }
     }
 
-    func testPrimeCongruent5Mod8() {
+    func testPrimeCongruent5Mod8() throws {
         // P = 13: 13 - 1 = 12 = 3 * 2^2, S = 2
         let P = BigInt(13)
         for value in 1..<Int(P) {
             let v = BigInt(value)
             if v.power((P - 1) / 2, modulus: P) == 1 {
-                let root = Math.modularSquareRoot(v, P)
+                let root = try Math.modularSquareRoot(v, P)
                 XCTAssertEqual((root * root) % P, v)
             }
         }
     }
 
-    func testPrimeCongruent3Mod4() {
+    func testPrimeCongruent3Mod4() throws {
         // P = 7: fast path (S = 1)
         let P = BigInt(7)
         for value in 1..<Int(P) {
             let v = BigInt(value)
             if v.power((P - 1) / 2, modulus: P) == 1 {
-                let root = Math.modularSquareRoot(v, P)
+                let root = try Math.modularSquareRoot(v, P)
                 XCTAssertEqual((root * root) % P, v)
             }
         }
     }
 
-    func testZeroValue() {
-        XCTAssertEqual(Math.modularSquareRoot(BigInt(0), BigInt(17)), BigInt(0))
+    func testZeroValue() throws {
+        XCTAssertEqual(try Math.modularSquareRoot(BigInt(0), BigInt(17)), BigInt(0))
+        XCTAssertEqual(try Math.modularSquareRoot(BigInt(34), BigInt(17)), BigInt(0))
+    }
+
+    func testNonResidueThrows() {
+        // 3 is a non-residue mod 17 (1 mod 4) and mod 7 (3 mod 4)
+        XCTAssertThrowsError(try Math.modularSquareRoot(BigInt(3), BigInt(17)))
+        XCTAssertThrowsError(try Math.modularSquareRoot(BigInt(3), BigInt(7)))
     }
 }
 

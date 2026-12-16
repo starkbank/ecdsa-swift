@@ -36,7 +36,7 @@ public class PrivateKey {
     public static func fromPem(_ string: String) throws -> PrivateKey {
         ensureCurvesRegistered()
         let privateKeyPem = try getPemContent(pem: string, template: _privateKeyPemTemplate)
-        return try fromDer(BinaryAscii.dataFromBase64(privateKeyPem))
+        return try fromDer(try BinaryAscii.dataFromBase64(privateKeyPem))
     }
 
     public func toDer() -> Data {
@@ -80,7 +80,7 @@ public class PrivateKey {
     }
 
     public static func fromString(string: String, curve: CurveFp = secp256k1) throws -> PrivateKey {
-        return PrivateKey(curve: curve, secret: BinaryAscii.intFromHex(string))
+        return PrivateKey(curve: curve, secret: try BinaryAscii.intFromHex(string))
     }
 }
 

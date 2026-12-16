@@ -9,14 +9,14 @@ This is a pure Swift implementation of the Elliptic Curve Digital Signature Algo
 starkbank-ecdsa includes the following security features:
 
 - **Hedged RFC 6979 nonces**: RFC 6979 nonce derivation with fresh random input (§3.6), so a weak random generator cannot cause the nonce reuse that leaks private keys, and the same message signed twice gives different signatures
-- **Low-S signature normalization**: Prevents signature malleability (BIP-62)
+- **Low-S signature normalization**: sign emits low-S; verify accepts both
 - **Public key on-curve validation**: Blocks invalid-curve attacks during verification
 - **Fixed-length Montgomery ladder for secret scalars**: nonces and private keys are padded to the same bit length before multiplication, so every signature and key derivation runs the same number of ladder steps, each with one add and one double (mitigates timing leaks such as Minerva, CVE-2019-15809). BigInt arithmetic and the nonce inversion are not constant-time, so this removes the scalar-length leak, not every timing difference
 - **Hash truncation**: Correctly handles hash functions larger than the curve order (e.g. SHA-512 with secp256k1)
 
 ### Curves
 
-We currently support `secp256k1` and `prime256v1` (P-256), but you can add more curves to the project. Just use the `curveAdd()` function.
+We currently support `secp256k1` and `prime256v1` (P-256), but you can add more prime-order curves (cofactor 1) to the project. Just use the `curveAdd()` function.
 
 ### Speed
 
@@ -179,7 +179,7 @@ print(signature.toBase64())
 
 3.0.0 breaks source compatibility in three places:
 
-- `Hash` now works with `Data`: `digest(_:)` takes and returns `Data` instead of `NSData`, and a conformance must also expose `digestLength` (the digest size in bytes). Code that read the returned `NSData` can use the `Data` directly; a custom conformance changes like this:
+- `Hash` now works with `Data`: `digest(_:)` takes and returns `Data` instead of `NSData`, and a conformance must also expose `digestLength` (the digest size in bytes) and `hmac(key:message:)` (HMAC built on the same hash, used for RFC 6979 nonces). Code that read the returned `NSData` can use the `Data` directly; a custom conformance changes like this:
 
 ```swift
 // 2.x
@@ -193,10 +193,13 @@ class MyHash: Hash {
     var digestLength: Int { return 32 }
     func digest(_ string: String) -> Data { ... }
     func digest(_ data: Data) -> Data { ... }
+    func hmac(key: Data, message: Data) -> Data { ... }
 }
 ```
 
-- `getCurveByOid(_:)` is now `getByOid(_:)`.
+- `getCurveByOid(_:)` is now `getByOid(_:)`. It registers the built-in curves on first use, so it works before any key is parsed.
+- `toPem()` output now starts and ends with a `\n`; trim it if you compare PEM strings.
+- Verification truncates digests longer than the curve order (bits), so 2.x signatures made with a custom hash longer than 256 bits no longer verify.
 - `Signature.toString()` and `Signature.fromString(string:)` are gone; use `toDer()`/`fromDer(_:)` or `toBase64()`/`fromBase64(_:)`.
 
 Signatures also change, without code changes on your side: `Ecdsa.sign` always returns low-S signatures (`s <= N/2`) built from hedged RFC 6979 nonces, so signing the same message twice gives two different, equally valid signatures. Any standard ECDSA verifier accepts them. Do not compare signatures byte by byte; verify them.
@@ -210,13 +213,7 @@ swift test
 ### Run benchmark
 
 ```
-swift run -c release benchmark
-```
-
-Or invoke directly from Swift code:
-
-```swift
-Benchmark.run()
+swift run -c release starkbank-ecdsa-benchmark
 ```
 
 [Stark Bank]: https://starkbank.com

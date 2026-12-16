@@ -35,6 +35,7 @@ public class CurveFp {
     /// e.g. secp256k1). nil means no endomorphism; fall back to Shamir+JSF.
     public let glvParams: GLVParams?
 
+    /// Only prime-order curves (cofactor 1) are supported; N must be the order of the whole curve group.
     public init(name: String, A: BigInt, B: BigInt, P: BigInt, N: BigInt, Gx: BigInt, Gy: BigInt, oid: [Int], nistName: String? = nil, glvParams: GLVParams? = nil) {
         self.A = A
         self.B = B
@@ -69,9 +70,9 @@ public class CurveFp {
         return (1 + String(N, radix: 16).count) / 2
     }
 
-    public func y(x: BigInt, isEven: Bool) -> BigInt {
+    public func y(x: BigInt, isEven: Bool) throws -> BigInt {
         let ySquared = (x.power(3, modulus: P) + A * x + B).modulus(P)
-        var y = Math.modularSquareRoot(ySquared, P)
+        var y = try Math.modularSquareRoot(ySquared, P)
         if isEven != (y % 2 == 0) {
             y = P - y
         }
@@ -80,14 +81,23 @@ public class CurveFp {
 }
 
 private var _curvesByOid = [Array<Int>: CurveFp]()
+private let _curvesLock = NSLock()
 
+/// Registers a curve so that `getByOid` and PEM/DER parsing can find it.
+/// Only prime-order curves (cofactor 1) are supported: the code assumes every on-curve point
+/// other than infinity has order N, so curves with a larger cofactor must not be added.
 public func curveAdd(_ curve: CurveFp) {
-    _curvesByOid[curve.oid] = curve
+    ensureCurvesRegistered()
+    _register(curve)
 }
 
 public func getByOid(_ oid: Array<Int>) throws -> CurveFp {
-    guard let curve = _curvesByOid[oid] else {
-        let names = _curvesByOid.values.map { $0.name }.joined(separator: ", ")
+    ensureCurvesRegistered()
+    _curvesLock.lock()
+    let registered = _curvesByOid
+    _curvesLock.unlock()
+    guard let curve = registered[oid] else {
+        let names = registered.values.map { $0.name }.joined(separator: ", ")
         let oidStr = oid.map { String($0) }.joined(separator: ".")
         throw Error.invalidOidError("Unknown curve with oid \(oidStr); The following are registered: \(names)")
     }
@@ -130,9 +140,16 @@ public let prime256v1 = CurveFp(
 
 public let p256 = prime256v1
 
+// Registers without ensureCurvesRegistered(): it runs inside _initCurves, and re-entering a lazy global initializer deadlocks.
+private func _register(_ curve: CurveFp) {
+    _curvesLock.lock()
+    _curvesByOid[curve.oid] = curve
+    _curvesLock.unlock()
+}
+
 private let _initCurves: Void = {
-    curveAdd(secp256k1)
-    curveAdd(prime256v1)
+    _register(secp256k1)
+    _register(prime256v1)
 }()
 
 public func ensureCurvesRegistered() {

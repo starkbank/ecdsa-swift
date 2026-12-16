@@ -20,7 +20,7 @@ public class PublicKey {
     public static func fromPem(_ string: String) throws -> PublicKey {
         ensureCurvesRegistered()
         let publicKeyPem = try getPemContent(pem: string, template: _publicKeyPemTemplate)
-        return try fromDer(BinaryAscii.dataFromBase64(publicKeyPem))
+        return try fromDer(try BinaryAscii.dataFromBase64(publicKeyPem))
     }
 
     public func toDer() -> Data {
@@ -76,7 +76,7 @@ public class PublicKey {
         let xs = String(string.prefix(baseLength))
         let ys = String(string.suffix(baseLength))
 
-        let point = Point(BinaryAscii.intFromHex(xs), BinaryAscii.intFromHex(ys))
+        let point = Point(try BinaryAscii.intFromHex(xs), try BinaryAscii.intFromHex(ys))
 
         let publicKey = PublicKey(point: point, curve: curve)
         if !validatePoint {
@@ -95,14 +95,29 @@ public class PublicKey {
     }
 
     public static func fromCompressed(_ string: String, curve: CurveFp = secp256k1) throws -> PublicKey {
+        guard string.count == 2 + 2 * curve.length() else {
+            throw Error.pointError("Compressed string should have \(2 + 2 * curve.length()) characters")
+        }
         let parityTag = String(string.prefix(2))
-        let xHex = String(string.suffix(string.count - 2))
+        let xHex = String(string.dropFirst(2))
         if parityTag != _evenTag && parityTag != _oddTag {
             throw Error.pointError("Compressed string should start with 02 or 03")
         }
-        let x = BinaryAscii.intFromHex(xHex)
-        let y = curve.y(x: x, isEven: parityTag == _evenTag)
-        return PublicKey(point: Point(x, y), curve: curve)
+        let x: BigInt
+        do {
+            x = try BinaryAscii.intFromHex(xHex)
+        } catch {
+            throw Error.pointError("Compressed string is not valid hexadecimal")
+        }
+        if x >= curve.P {
+            throw Error.pointError("Compressed point x is not smaller than \(curve.name).P")
+        }
+        let y = try curve.y(x: x, isEven: parityTag == _evenTag)
+        let point = Point(x, y)
+        if !curve.contains(p: point) {
+            throw Error.pointError("Point (\(x),\(y)) is not valid for curve \(curve.name)")
+        }
+        return PublicKey(point: point, curve: curve)
     }
 }
 

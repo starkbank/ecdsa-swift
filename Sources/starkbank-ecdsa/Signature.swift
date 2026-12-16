@@ -29,8 +29,15 @@ public class Signature {
         var recoveryId: Int? = nil
         var data = data
         if recoveryByte {
-            recoveryId = Int(data[0]) - 27
+            guard data.count > 1, let first = data.first, (27...30).contains(first) else {
+                throw Error.parserError("Invalid recovery byte in signature")
+            }
+            recoveryId = Int(first) - 27
             data = data.subdata(in: 1..<data.count)
+        }
+        // A valid signature is under 150 bytes; the cap keeps hostile input cheap to reject
+        guard data.count <= 256 else {
+            throw Error.parserError("Signature is too long")
         }
         var hexadecimal = BinaryAscii.hexFromData(data)
         return try _fromString(string: &hexadecimal, recoveryId: recoveryId)
@@ -41,7 +48,7 @@ public class Signature {
     }
 
     public static func fromBase64(_ string: String, recoveryByte: Bool = false) throws -> Signature {
-        let der = BinaryAscii.dataFromBase64(string)
+        let der = try BinaryAscii.dataFromBase64(string)
         return try fromDer(der, recoveryByte: recoveryByte)
     }
 
@@ -53,9 +60,12 @@ public class Signature {
     }
 
     static func _fromString(string: inout String, recoveryId: Int? = nil) throws -> Signature {
-        let parsed = try Der.parse(&string)[0] as! [Any]
-        let r = parsed[0] as! BigInt
-        let s = parsed[1] as! BigInt
+        guard let parsed = try Der.parse(&string).first as? [Any],
+              parsed.count >= 2,
+              let r = parsed[0] as? BigInt,
+              let s = parsed[1] as? BigInt else {
+            throw Error.parserError("Signature is not a DER sequence of two integers")
+        }
         return Signature(r, s, recoveryId: recoveryId)
     }
 }

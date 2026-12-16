@@ -97,76 +97,82 @@ public class Der {
         return String(format: "%@%@%@", tag, generateLengthBytes(hexadecimal: data), data)
     }
     
+    /// Parses every sibling element of `hexadecimal` and consumes it. Iterative over siblings,
+    /// with nesting capped at `maxDepth`, so hostile input cannot exhaust the stack.
     static func parse(_ hexadecimal: inout String) throws -> Array<Any> {
-        if (hexadecimal == "") {
-            return []
-        }
-        let typeByte = String(hexadecimal.prefix(2))
-        var hexEnd = hexadecimal.count - 2
-        hexadecimal = hexEnd > 0 ? String(hexadecimal.suffix(hexEnd)) : String(hexadecimal.suffix(hexadecimal.count))
-        
-        let lengthResult = try readLengthBytes(hexadecimal: &hexadecimal)
-        let length = lengthResult.0
-        let lengthBytes = lengthResult.1
-                
-        let start = hexadecimal.index(hexadecimal.startIndex, offsetBy: lengthBytes)
-        let endOffset = lengthBytes + length - 1
-        let isEndOfHexadecimal = endOffset <= hexadecimal.count
-        let end = isEndOfHexadecimal ?
-            hexadecimal.index(hexadecimal.startIndex, offsetBy: endOffset) :
-            hexadecimal.index(hexadecimal.startIndex, offsetBy: hexadecimal.count - 1)
-        var content = endOffset != 1 ? String(hexadecimal[start...end]) : ""
-        hexEnd = hexadecimal.count - lengthBytes - length
-        hexadecimal = hexEnd > 0 ? String(hexadecimal.suffix(hexEnd)) : ""
-                
-        if (content.count < length) {
-            throw Error.parserError("missing bytes in DER parse")
-        }
-        
-        var contentArray: Array<Any> = [content]
-        let tagData = getTagData(typeByte)
-        if (tagData["isConstructed"] as! Bool) {
-            contentArray = try parse(&content)
-            return [contentArray] + (try parse(&hexadecimal))
-        }
-        
-        switch tagData["type"]! as! String {
-        case null:
-            contentArray = [parseNull(content)]
-        case object:
-            contentArray = [parseOid(content)]
-        case utcTime:
-            contentArray = [parseTime(content)]
-        case integer:
-            contentArray = [parseInteger(content)]
-        case printableString:
-            contentArray = [parseString(content)]
-        default:
-            break
-        }
-        return contentArray + (try parse(&hexadecimal))
+        let chars = Array(hexadecimal.utf8)
+        hexadecimal = ""
+        return try parseItems(chars, from: 0, to: chars.count, depth: 1)
     }
-    
-    private static func parseOid(_ hexadecimal: String) -> [Int] {
+
+    private static let maxDepth = 8
+
+    private static func parseItems(_ chars: [UInt8], from: Int, to: Int, depth: Int) throws -> Array<Any> {
+        var items: Array<Any> = []
+        var position = from
+        while position < to {
+            guard to - position >= 4 else {
+                throw Error.parserError("missing bytes in DER parse")
+            }
+            let typeByte = String(decoding: chars[position..<position + 2], as: UTF8.self)
+            let (length, lengthBytes) = try readLengthBytes(chars, from: position + 2, to: to)
+            let contentStart = position + 2 + lengthBytes
+            let contentEnd = contentStart + length
+            position = contentEnd
+
+            let tagData = getTagData(typeByte)
+            if (tagData["isConstructed"] as! Bool) {
+                guard depth < maxDepth else {
+                    throw Error.parserError("DER nesting is too deep")
+                }
+                items.append(try parseItems(chars, from: contentStart, to: contentEnd, depth: depth + 1))
+                continue
+            }
+            let content = String(decoding: chars[contentStart..<contentEnd], as: UTF8.self)
+            switch tagData["type"]! as! String {
+            case null:
+                items.append(parseNull(content))
+            case object:
+                items.append(try parseOid(content))
+            case utcTime:
+                items.append(try parseTime(content))
+            case integer:
+                items.append(try parseInteger(content))
+            case printableString:
+                items.append(try parseString(content))
+            default:
+                items.append(content)
+            }
+        }
+        return items
+    }
+
+    private static func parseOid(_ hexadecimal: String) throws -> [Int] {
+        guard hexadecimal.count >= 2 else {
+            throw Error.parserError("empty object identifier in DER parse")
+        }
         return Oid.oidFromHex(hexadecimal)
     }
-    
-    private static func parseTime(_ hexadecimal: String) -> Date {
+
+    private static func parseTime(_ hexadecimal: String) throws -> Date {
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "yyMMddHHmmssZ"
-        return dateFormatter.date(from: parseString(hexadecimal)) ?? Date()
+        return dateFormatter.date(from: try parseString(hexadecimal)) ?? Date()
     }
-    
-    private static func parseString(_ hexadecimal: String) -> String {
-        return String(data: BinaryAscii.dataFromHex(hexadecimal), encoding: .utf8)!
+
+    private static func parseString(_ hexadecimal: String) throws -> String {
+        guard let string = String(data: BinaryAscii.dataFromHex(hexadecimal), encoding: .utf8) else {
+            throw Error.parserError("invalid string in DER parse")
+        }
+        return string
     }
-    
+
     private static func parseNull(_ content: String) -> String {
         return ""
     }
-    
-    private static func parseInteger(_ hexadecimal: String) -> BigInt {
-        let integer = BinaryAscii.intFromHex(hexadecimal)
+
+    private static func parseInteger(_ hexadecimal: String) throws -> BigInt {
+        let integer = try BinaryAscii.intFromHex(hexadecimal)
         let bits = BinaryAscii.bitsFromHex(String(hexadecimal.prefix(1)))
         if (String(bits.prefix(1)) == "0") {
             return BigInt(integer)
@@ -174,29 +180,40 @@ public class Der {
         let bitCount = 4 * hexadecimal.count
         return integer - (BigInt(1) << bitCount)
     }
-    
-    private static func readLengthBytes(hexadecimal: inout String) throws -> (Int, Int) {
+
+    /// Returns (content length, length-field size), both in hexadecimal characters,
+    /// after checking that the announced content fits before `to`.
+    private static func readLengthBytes(_ chars: [UInt8], from: Int, to: Int) throws -> (Int, Int) {
+        guard to - from >= 2 else {
+            throw Error.parserError("missing length in DER parse")
+        }
+        let lengthIndicator = Int(try BinaryAscii.intFromHex(hexString(chars, from, from + 2)))
         var lengthBytes = 2
-        let lengthIndicator = BinaryAscii.intFromHex(String(hexadecimal.prefix(lengthBytes)))
-        let isShortForm = lengthIndicator < 128 // checks if first bit of byte is 1 (a.k.a. short-form)
-        if (isShortForm) {
-            let length = lengthIndicator * 2
-            return (Int(length), lengthBytes)
+        var length = BigInt(lengthIndicator)
+        if (lengthIndicator >= 128) { // first bit set: long form
+            let lengthLength = lengthIndicator - 128
+            if (lengthLength == 0) {
+                throw Error.parserError("indefinite length encoding located in DER")
+            }
+            guard lengthLength <= 8 else {
+                throw Error.parserError("DER length field is too long")
+            }
+            lengthBytes += 2 * lengthLength
+            guard to - from >= lengthBytes else {
+                throw Error.parserError("missing bytes in DER parse")
+            }
+            length = try BinaryAscii.intFromHex(hexString(chars, from + 2, from + lengthBytes))
         }
-        let lengthLength = lengthIndicator - 128 // nullifies first bit of byte (only used as long-form flag)
-        if (lengthLength == 0) {
-            throw Error.parserError("indefinite length encoding located in DER")
+        guard length * 2 <= BigInt(to - from - lengthBytes) else {
+            throw Error.parserError("missing bytes in DER parse")
         }
-        lengthBytes += 2 * Int(lengthLength)
-        let start = hexadecimal.index(hexadecimal.startIndex, offsetBy: 2)
-        let end = hexadecimal.index(hexadecimal.startIndex,
-                                    offsetBy: hexadecimal.count > lengthBytes ? lengthBytes - 1 : hexadecimal.count - 1)
-        let range = start...end
-        
-        let length = Int(BinaryAscii.intFromHex(String(hexadecimal[range])) * 2)
-        return (length, lengthBytes)
+        return (Int(length) * 2, lengthBytes)
     }
-    
+
+    private static func hexString(_ chars: [UInt8], _ start: Int, _ end: Int) -> String {
+        return String(decoding: chars[start..<end], as: UTF8.self)
+    }
+
     private static func generateLengthBytes(hexadecimal: String) -> String {
         let size = hexadecimal.count / 2
         let length = BinaryAscii.hexFromInt(BigInt(size))
