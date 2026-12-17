@@ -25,6 +25,8 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 - `Ecdsa.sign` returns low-S signatures built from hedged RFC 6979 nonces, so signing the same message twice gives different signatures
 ### Added
 - `Sha512` hash, compressed public keys, `Signature.recoveryId` with optional recovery byte in DER and base64, `p256` alias and `curveAdd(_:)` for custom curves
+- secp384r1 (P-384) curve with the `p384` alias, signing and verifying with SHA-384 by default
+- `Sha384` hash and `hashfunc: Hash? = nil` on `Ecdsa.sign` and `Ecdsa.verify`
 ### Security
 - public key on-curve validation during verification and hash truncation for digests longer than the curve order
 - `PublicKey.fromCompressed` validates length, hexadecimal, x < P and on-curve, and square roots of non-residues are rejected instead of looping
