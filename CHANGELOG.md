@@ -13,6 +13,8 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 
 
 ## [Unreleased]
+
+## [3.0.0] - 2026-12-17
 ### Changed
 - **BREAKING** (release as 3.0.0): `Hash.digest(_:)` takes and returns `Data` instead of `NSData`, and `Hash` conformances must provide `digestLength`
 - **BREAKING**: custom `Hash` conformers must implement `hmac(key:message:)`; RFC 6979 nonces use it instead of a SHA-256/SHA-512 switch
