@@ -26,6 +26,10 @@ let package = Package(
             dependencies: [
                 "BigInt"
             ]),
+        // Dev-only executable (no product): `swift run -c release starkbank-ecdsa-benchmark`
+        .target(
+            name: "starkbank-ecdsa-benchmark",
+            dependencies: ["starkbank-ecdsa"]),
         .testTarget(
             name: "starkbank-ecdsaTests",
             dependencies: ["starkbank-ecdsa"]),
